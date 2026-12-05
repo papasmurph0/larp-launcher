@@ -1,0 +1,168 @@
+<Window x:Class="LarpLauncher.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="LARP Launcher" Width="1180" Height="800" MinWidth="980" MinHeight="680"
+        WindowStartupLocation="CenterScreen" Icon="Assets/launcher.ico"
+        Background="{StaticResource GroundBrush}" Foreground="{StaticResource TextBrush}"
+        FontFamily="{StaticResource UiFont}" FontSize="14"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+
+  <Grid x:Name="Root" ClipToBounds="True">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="Auto" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <!-- The signs' light on the wall: pink behind LARP, turquoise behind the page title. -->
+    <Ellipse x:Name="BrandWash" Grid.ColumnSpan="2" Grid.RowSpan="2" Width="440" Height="320" Margin="-120,-120,0,0"
+             HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False">
+      <Ellipse.Fill>
+        <RadialGradientBrush>
+          <GradientStop Color="#55FF3EA5" Offset="0" />
+          <GradientStop Color="#18FF3EA5" Offset="0.55" />
+          <GradientStop Color="#00FF3EA5" Offset="1" />
+        </RadialGradientBrush>
+      </Ellipse.Fill>
+    </Ellipse>
+    <Ellipse x:Name="TitleWash" Grid.ColumnSpan="2" Grid.RowSpan="2" Width="620" Height="260" Margin="0,-110,0,0"
+             HorizontalAlignment="Center" VerticalAlignment="Top" IsHitTestVisible="False">
+      <Ellipse.Fill>
+        <RadialGradientBrush>
+          <GradientStop Color="#301EF2E0" Offset="0" />
+          <GradientStop Color="#0C1EF2E0" Offset="0.6" />
+          <GradientStop Color="#001EF2E0" Offset="1" />
+        </RadialGradientBrush>
+      </Ellipse.Fill>
+    </Ellipse>
+
+    <!-- Fascia: the LARP sign and the page's sign. Fixed; the rail below folds without touching it. -->
+    <Grid Grid.ColumnSpan="2" Margin="28,22,28,10">
+      <StackPanel HorizontalAlignment="Left">
+        <Grid x:Name="BrandHost" />
+        <TextBlock Text="LAUNCHER" FontFamily="{StaticResource LabelFont}" FontSize="12" Margin="3,-4,0,0"
+                   Foreground="{StaticResource TealTextBrush}" Effect="{StaticResource TealGlow}" />
+      </StackPanel>
+      <Grid x:Name="PageSignHost" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,2,0,0" />
+    </Grid>
+
+    <!-- Rail: folds to an icon strip. -->
+    <Border x:Name="Rail" Grid.Row="1" Width="270" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0" ClipToBounds="True">
+      <Grid>
+        <DockPanel Margin="28,6,24,22">
+
+          <StackPanel x:Name="ProfileBlock" DockPanel.Dock="Bottom">
+            <TextBlock x:Name="BuildText" Foreground="{StaticResource TextMuteBrush}" FontSize="11" TextWrapping="Wrap" />
+          </StackPanel>
+
+          <Button x:Name="RailToggle" DockPanel.Dock="Top" Style="{StaticResource LinkButton}" HorizontalAlignment="Left"
+                  Margin="0,0,0,0" Padding="2,4" Foreground="{StaticResource TextMuteBrush}" ToolTip="Collapse the side bar">
+            <TextBlock x:Name="RailToggleIcon" Text="&#xE76B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" />
+          </Button>
+
+          <ScrollViewer Margin="0,14,0,12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <Grid>
+              <StackPanel x:Name="NavPanel" />
+              <!-- One tube that slides to the selected page. -->
+              <Border x:Name="NavTube" Height="2" CornerRadius="1" Width="0" HorizontalAlignment="Left" VerticalAlignment="Top"
+                      Background="{StaticResource TealCoreBrush}" Effect="{StaticResource TealGlow}" IsHitTestVisible="False">
+                <Border.RenderTransform>
+                  <TranslateTransform x:Name="NavTubeAt" X="2" />
+                </Border.RenderTransform>
+              </Border>
+            </Grid>
+          </ScrollViewer>
+        </DockPanel>
+      </Grid>
+    </Border>
+
+    <!-- Main column -->
+    <Grid Grid.Column="1" Grid.Row="1" ClipToBounds="True">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <Grid x:Name="PageHost" />
+
+      <!-- Floor: status on the left, the Launch sign and its reflection on the right. -->
+      <Border Grid.Row="1" BorderBrush="#2C1F45" BorderThickness="0,1,0,0" ClipToBounds="True">
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#170C2A" Offset="0" />
+            <GradientStop Color="#0C0517" Offset="1" />
+          </LinearGradientBrush>
+        </Border.Background>
+        <Grid Height="136">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+
+          <Ellipse x:Name="LaunchWash" Grid.ColumnSpan="2" Width="560" Height="260" Margin="0,-40,-110,-120"
+                   HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False">
+            <Ellipse.Fill>
+              <RadialGradientBrush>
+                <GradientStop Color="#44FF3EA5" Offset="0" />
+                <GradientStop Color="#12FF3EA5" Offset="0.6" />
+                <GradientStop Color="#00FF3EA5" Offset="1" />
+              </RadialGradientBrush>
+            </Ellipse.Fill>
+          </Ellipse>
+
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Margin="44,26,20,0">
+            <Border x:Name="StatusTube" Width="5" Height="34" CornerRadius="2.5" VerticalAlignment="Top"
+                    Background="{StaticResource DarkTubeBrush}" />
+            <StackPanel Margin="14,0,0,0">
+              <TextBlock x:Name="StatusText" Text="Ready" FontSize="15" FontWeight="SemiBold" />
+              <TextBlock x:Name="StatusSub" Foreground="{StaticResource TextDimBrush}" FontSize="13" Margin="0,2,0,0"
+                         TextTrimming="CharacterEllipsis" MaxWidth="460" />
+              <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                <Button x:Name="StatusLogBtn" Style="{StaticResource LinkButton}" Content="Open log" Visibility="Collapsed"
+                        Margin="0,0,18,0" />
+                <Button x:Name="ForceQuitBtn" Style="{StaticResource LinkButton}" Content="Force quit" Visibility="Collapsed"
+                        Foreground="{StaticResource RedTextBrush}" />
+              </StackPanel>
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" Margin="0,22,48,0" VerticalAlignment="Top">
+            <Grid HorizontalAlignment="Right">
+              <!-- The sign's far light on the wall behind it: a blurred copy of the tube on a clear sheet. -->
+              <Grid x:Name="LaunchBloom" Margin="-56" Background="#00000000" Opacity="0.5" IsHitTestVisible="False">
+                <Grid.Effect>
+                  <BlurEffect Radius="32" />
+                </Grid.Effect>
+                <Border Margin="56" CornerRadius="8" BorderBrush="{StaticResource PinkBrush}" BorderThickness="5" />
+              </Grid>
+              <Button x:Name="LaunchBtn" Style="{StaticResource NeonSign}" Content="Launch" />
+            </Grid>
+            <!-- Reflection on the wet floor. -->
+            <Rectangle Height="{Binding ActualHeight, ElementName=LaunchBtn}" Width="{Binding ActualWidth, ElementName=LaunchBtn}"
+                       Margin="0,6,0,-120" Opacity="0.26" IsHitTestVisible="False" HorizontalAlignment="Right" VerticalAlignment="Top">
+              <Rectangle.Fill>
+                <VisualBrush Visual="{Binding ElementName=LaunchBtn}" Stretch="None">
+                  <VisualBrush.RelativeTransform>
+                    <ScaleTransform ScaleY="-1" CenterY="0.5" />
+                  </VisualBrush.RelativeTransform>
+                </VisualBrush>
+              </Rectangle.Fill>
+              <Rectangle.OpacityMask>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                  <GradientStop Color="#C0000000" Offset="0" />
+                  <GradientStop Color="#00000000" Offset="0.7" />
+                </LinearGradientBrush>
+              </Rectangle.OpacityMask>
+              <Rectangle.Effect>
+                <BlurEffect Radius="4" />
+              </Rectangle.Effect>
+            </Rectangle>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>

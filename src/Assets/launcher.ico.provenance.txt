@@ -1,0 +1,5 @@
+launcher.ico provenance
+Drawn procedurally with System.Drawing (PowerShell script run during the build session, 2026-12-05); no image model, no stock art.
+Ground #140A24; radial pink wash #FF3EA5 at 43% alpha fading to 0; glyph "L" set in Tilt Neon (Fonts/TiltNeon.ttf, SIL OFL, Google Fonts),
+size 0.78 x icon, bloom = four round-joined strokes of #FF3EA5 at 27% alpha (16/11/7/4% of icon width), core fill #FFE6F3.
+Sizes 16, 24, 32, 48, 64, 128, 256 px, PNG-compressed entries.

@@ -1,0 +1,9 @@
+bin/
+obj/
+publish/
+*.user
+.vs/
+
+# Design-session working files (sketches, patch scripts, local context)
+.impeccable/
+PRODUCT.md
