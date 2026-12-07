@@ -20,8 +20,6 @@ public sealed class EnvOpt
     /// <summary>Toggle: the value when switched on / off ("" = not set).</summary>
     public string On { get; init; } = "1";
     public string Off { get; init; } = "";
-    /// <summary>Value a new profile starts with (what launch.ps1 sets).</summary>
-    public string Default { get; init; } = "";
     public Func<string, bool>? Valid { get; init; }
     public string Hint { get; init; } = "";
 
@@ -115,8 +113,8 @@ public static class EnvCatalog
 
     public static readonly EnvOpt Cvv = new()
     {
-        Key = "LARP_CVV", Label = "Fast uploads to the graphics card (NVIDIA)", Kind = OptKind.Toggle, Default = "1",
-        Help = "larp uses it only on cards that need it.",
+        Key = "LARP_CVV", Label = "Fast uploads to the graphics card (NVIDIA)", Kind = OptKind.Toggle,
+        Help = "Off in larp by default. For Resizable BAR cards without GPU upload: RTX 20, or Windows 10 / before 24H2.",
     };
 
     public static readonly EnvOpt Controls = new()
@@ -132,7 +130,7 @@ public static class EnvCatalog
         Help = "",
         Choices =
         [
-            new("", "Automatic"), new("playstation", "PlayStation symbols"),
+            new("auto", "Automatic"), new("playstation", "PlayStation symbols"),
             new("keys", "Keyboard keys"), new("xbox", "Xbox buttons"),
         ],
     };
@@ -165,7 +163,7 @@ public static class EnvCatalog
 
     public static readonly EnvOpt DsTriggers = new()
     {
-        Key = "LARP_DS_TRIGGERS", Label = "DualSense adaptive triggers", Kind = OptKind.Toggle, Default = "1",
+        Key = "LARP_DS_TRIGGERS", Label = "DualSense adaptive triggers", Kind = OptKind.Toggle,
         Help = "",
     };
 
@@ -183,7 +181,7 @@ public static class EnvCatalog
 
     public static readonly EnvOpt Trainer = new()
     {
-        Key = "LARP_TRAINER", Label = "Z-ROX trainer support", Kind = OptKind.Toggle, Default = "1",
+        Key = "LARP_TRAINER", Label = "Z-ROX trainer support", Kind = OptKind.Toggle,
         Help = "",
     };
 

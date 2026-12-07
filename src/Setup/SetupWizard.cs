@@ -19,6 +19,7 @@ public sealed class SetupWizard : Window
     readonly List<Gpu> gpus = SystemProbe.Gpus();
     Gpu? Gpu => SystemProbe.Primary(gpus);
     CancellationTokenSource? cts;
+    Task? docs;   // larp's docs for the installed release: GPU advice comes from them
 
     sealed record Step(string Key, string Title, Action<StackPanel> Enter);
     readonly List<Step> steps = [];
@@ -36,7 +37,7 @@ public sealed class SetupWizard : Window
     {
         this.paths = paths;
         this.installParent = installParent;
-        if (paths != null) { store = new ProfileStore(paths); store.Load(); }
+        if (paths != null) { store = new ProfileStore(paths); store.Load(); docs = LarpDocs.Refresh(paths); }
 
         steps.Add(new("download", "Get larp", EnterDownload));
         steps.Add(new("game", "Game folder", EnterGame));
@@ -374,6 +375,7 @@ public sealed class SetupWizard : Window
             var dir = installParent;
             var pkg = await Task.Run(() => Installer.Extract(part, dir, unpack, ct), ct);
             File.Delete(part);
+            try { InstallRecord.Write(new PackagePaths(pkg), asset, sha, "download"); } catch { /* reports then fall back to BUILD.txt */ }
             Installed(pkg);
         }
         catch (OperationCanceledException) { TryDelete(part); }
@@ -403,6 +405,7 @@ public sealed class SetupWizard : Window
         paths = new PackagePaths(root);
         store = new ProfileStore(paths);
         store.Load();
+        docs = LarpDocs.Refresh(paths);
         try { AppInstall.Register(paths); } catch { /* shortcuts are a convenience */ }
         if (gpus.Count >= 2)
         {
@@ -469,6 +472,13 @@ public sealed class SetupWizard : Window
 
     void EnterGpu(StackPanel b)
     {
+        if (docs is { IsCompleted: false })
+        {
+            Working("Reading larp's advice for this card");
+            var at = index;
+            docs.ContinueWith(_ => Dispatcher.BeginInvoke(() => { if (index == at) Show(at); }));
+            return;
+        }
         var gpu = Gpu;
         if (gpu != null)
         {
@@ -479,7 +489,11 @@ public sealed class SetupWizard : Window
                 return;
             }
         }
-        var rec = gpu != null ? SystemProbe.Recommend(gpu) : ("series-x", "", "");
+        var advice = GpuAdvice.For(paths);
+        var rec = gpu != null ? advice.Recommend(gpu) : ("series-x", "", "");
+        if (gpu != null)
+            b.Children.Add(Line("Advice", Mono($"{advice.Source}: {rec.Item3} → Xbox {(rec.Item1 == "series-x" ? "Series X" : "Series S")}"
+                                               + (rec.Item2.Length > 0 ? $", stream budget {rec.Item2} MB" : ""))));
         var active = store!.Profiles.FirstOrDefault(p => p.Name == store.Settings.ActiveProfile) ?? store.Profiles[0];
         var current = SetupState.Load(paths!).Reached > index ? active.Console : rec.Item1;
 
@@ -511,7 +525,7 @@ public sealed class SetupWizard : Window
     {
         var name = console == "series-s" ? "Series S" : "Series X";
         var p = store!.Profiles.FirstOrDefault(x => x.Name == name);
-        if (p == null) { p = Profile.CreateDefault(name, console); store.Add(p); }
+        if (p == null) { p = store.NewDefault(name, console); store.Add(p); }
         p.Console = console;
         if (budget.Length > 0) p.StreamBudget = budget;
         store.Save(p);
@@ -524,7 +538,7 @@ public sealed class SetupWizard : Window
 
     void EnterHeap(StackPanel b)
     {
-        var rec = Gpu!.VramGb >= 11 ? 2048 : 1024;
+        var rec = GpuAdvice.For(paths).Heap(Gpu!);
         var value = Mono("…");
         var set = Btn($"Set to {rec} MB", () => _ = SetHeap(rec));
         set.IsEnabled = false;

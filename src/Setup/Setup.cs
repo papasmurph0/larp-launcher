@@ -55,16 +55,6 @@ public static class SystemProbe
     public static Gpu? Primary(List<Gpu> gpus) =>
         gpus.Where(g => !g.Integrated).OrderByDescending(g => g.Vram).FirstOrDefault() ?? gpus.OrderByDescending(g => g.Vram).FirstOrDefault();
 
-    /// <summary>Console model and stream budget the larp docs recommend for this much VRAM.</summary>
-    public static (string Console, string Budget, string Why) Recommend(Gpu g)
-    {
-        var gb = g.VramGb;
-        if (gb >= 15) return ("series-x", "", "16 GB or more");
-        if (gb >= 11) return ("series-s", "", "12 GB");
-        if (gb >= 7) return ("series-s", "2500", "8–10 GB");
-        return ("series-s", "1500", "6 GB");
-    }
-
     public static bool HighPerformanceSet(string exe)
     {
         try
@@ -165,7 +155,7 @@ public partial class MainWindow
             });
         else
         {
-            var (console, budget, why) = SystemProbe.Recommend(gpu);
+            var (console, budget, why) = GpuAdvice.For(paths).Recommend(gpu);
             var label = console == "series-x" ? "Series X" : "Series S";
             bool matches = profile.Console == console && (budget.Length == 0 || profile.StreamBudget == budget);
             var s = new Step { Title = "Graphics card", Value = $"{gpu.Name} · {gpu.VramText}" };
@@ -173,7 +163,7 @@ public partial class MainWindow
             else
             {
                 s.State = Tube.Next; s.Word = "ADJUST";
-                s.Detail = $"For {why}: Xbox {label}" + (budget.Length > 0 ? $", stream budget {budget} MB." : ".");
+                s.Detail = $"larp's docs, for {why}: Xbox {label}" + (budget.Length > 0 ? $", stream budget {budget} MB." : ".");
                 s.Action = Btn("Use for " + profile.Name, () =>
                 {
                     profile.Console = console;
@@ -190,7 +180,7 @@ public partial class MainWindow
             steps.Add(new Step { Title = "NVIDIA shader heap", State = Tube.Dark, Plain = true, Value = "not an NVIDIA card", Word = "N/A", Required = false });
         else
         {
-            var rec = gpu.VramGb >= 11 ? 2048 : 1024;
+            var rec = GpuAdvice.For(paths).Heap(gpu);
             var s = new Step { Title = "NVIDIA shader heap" };
             var mib = heapText == null ? -1 : int.TryParse(Regex.Match(heapText, @"shader heap (\d+) MiB").Groups[1].Value, out var n) ? n : 0;
             if (heapText == null)

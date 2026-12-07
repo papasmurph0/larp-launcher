@@ -2,6 +2,7 @@
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace LarpLauncher;
@@ -28,6 +29,7 @@ public sealed class PackagePaths(string root)
     public string LauncherDir => Path.Combine(Root, "launcher");
     public string ProfilesDir => Path.Combine(LauncherDir, "profiles");
     public string LauncherJson => Path.Combine(LauncherDir, "launcher.json");
+    public string BuildTxt => Path.Combine(Root, "BUILD.txt");
 
     public static bool IsPackage(string? dir) =>
         !string.IsNullOrWhiteSpace(dir) && File.Exists(Path.Combine(dir, "bin", "larp.exe"));
@@ -48,15 +50,43 @@ public sealed class PackagePaths(string root)
         return null;
     }
 
+    string BuildFirstLine()
+    {
+        try { return (File.ReadLines(BuildTxt).FirstOrDefault() ?? "").Trim(); }
+        catch { return ""; }
+    }
+
+    /// <summary>BUILD.txt's first line up to " - ": "larp v1.1.0 [Windows NVIDIA / Stable]", "LARP v1.2.0 (FULL — Windows NVIDIA (main))".</summary>
     public string BuildInfo()
+    {
+        var line = BuildFirstLine();
+        int cut = line.IndexOf(" - ", StringComparison.Ordinal);
+        return cut > 0 ? line[..cut].Trim() : line;
+    }
+
+    /// <summary>"1.2.0" from BUILD.txt, or "".</summary>
+    public string BuildVersion()
+    {
+        var m = Regex.Match(BuildFirstLine(), @"(?<![A-Za-z])v(\d+(?:\.\d+)+(?:-[A-Za-z0-9.]+)?)");
+        return m.Success ? m.Groups[1].Value : "";
+    }
+
+    /// <summary>The larp.exe SHA-256 BUILD.txt states (upper-case hex), or "".</summary>
+    public string BuildSha256()
     {
         try
         {
-            var text = File.ReadAllText(Path.Combine(Root, "BUILD.txt")).Trim();
-            var m = Regex.Match(text, @"^larp\s+(v[\w.\-]+)\s*(\[[^\]]*\])?");
-            return m.Success ? $"larp {m.Groups[1].Value} {m.Groups[2].Value}".Trim() : text.Split('\n')[0];
+            var m = Regex.Match(File.ReadAllText(BuildTxt), @"larp\.exe\s+SHA-256:?\s*([0-9A-Fa-f]{64})", RegexOptions.IgnoreCase);
+            return m.Success ? m.Groups[1].Value.ToUpperInvariant() : "";
         }
         catch { return ""; }
+    }
+
+    /// <summary>"amd" or "nvidia": the build BUILD.txt names.</summary>
+    public string BuildFlavor()
+    {
+        try { return Regex.IsMatch(File.ReadAllText(BuildTxt), @"(?<![A-Za-z])AMD(?![A-Za-z])|amd-test|Radeon", RegexOptions.IgnoreCase) ? "amd" : "nvidia"; }
+        catch { return "nvidia"; }
     }
 
     public string ReadGameDir()
@@ -161,9 +191,12 @@ public sealed class Profile
     public Dictionary<string, string> Env { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<string> DisabledMods { get; set; } = [];
     public string ExtraEnv { get; set; } = "";
-    /// <summary>Raised when a default changes, so existing profiles pick the new default up once.</summary>
+    /// <summary>Raised when the profile format changes.</summary>
     public int Version { get; set; }
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
+
+    /// <summary>Fields written by another launcher version: kept as they are, so upgrading or going back loses nothing.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Unknown { get; set; }
 
     public string GetEnv(string key) => Env.TryGetValue(key, out var v) ? v : "";
 
@@ -180,12 +213,18 @@ public sealed class Profile
         return copy;
     }
 
-    /// <summary>What launch.ps1 sets on its own, so a new profile starts where the .cmd files do.</summary>
-    public static Profile CreateDefault(string name, string console)
+    /// <summary>
+    /// A new profile is a stock launch: the switches the package's launch.ps1 sets and the frame rate and stream
+    /// budget of options.ini, nothing more.
+    /// </summary>
+    public static Profile CreateDefault(string name, string console, StockLaunch stock, IniDoc? options = null)
     {
         var p = new Profile { Name = name, Console = console, Version = CurrentVersion };
-        foreach (var o in EnvCatalog.All)
-            if (o.Default != "") p.Env[o.Key] = o.Default;
+        foreach (var kv in stock.Env) p.Env[kv.Key] = kv.Value;
+        var fps = options?.Get("frame_rate") ?? stock.Options["frame_rate"];
+        var budget = options?.Get("stream_budget") ?? stock.Options["stream_budget"];
+        if (fps is "30" or "40" or "60") p.FrameRate = fps;
+        if (Regex.IsMatch(budget, @"^[1-9][0-9]{0,6}$")) p.StreamBudget = budget;
         return p;
     }
 }
@@ -204,9 +243,14 @@ public sealed class ProfileStore(PackagePaths paths)
 
     public List<Profile> Profiles { get; } = [];
     public LauncherSettings Settings { get; private set; } = new();
+    public StockLaunch Stock { get; private set; } = StockLaunch.Read(paths);
+
+    public Profile NewDefault(string name, string console) =>
+        Profile.CreateDefault(name, console, Stock, IniDoc.Load(paths.OptionsIni));
 
     public void Load()
     {
+        Stock = StockLaunch.Read(paths);
         Directory.CreateDirectory(paths.ProfilesDir);
         Profiles.Clear();
         foreach (var file in Directory.EnumerateFiles(paths.ProfilesDir, "*.json"))
@@ -219,13 +263,8 @@ public sealed class ProfileStore(PackagePaths paths)
                 p.Env = new Dictionary<string, string>(p.Env ?? [], StringComparer.OrdinalIgnoreCase);
                 p.DisabledMods ??= [];
                 p.ExtraEnv ??= "";
-                if (p.Version < 2)
-                {
-                    // v2: fast uploads (LARP_CVV) became on by default.
-                    if (!p.Env.ContainsKey(EnvCatalog.Cvv.Key)) p.Env[EnvCatalog.Cvv.Key] = "1";
-                    p.Version = Profile.CurrentVersion;
-                    try { Save(p); } catch { }
-                }
+                // Older profiles keep the values they hold: an upgrade never changes a setting the player has.
+                if (p.Version < Profile.CurrentVersion) p.Version = Profile.CurrentVersion;
                 Profiles.Add(p);
             }
             catch { /* a broken profile file is skipped, not fatal */ }
@@ -246,17 +285,12 @@ public sealed class ProfileStore(PackagePaths paths)
         Profiles.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>First run: one profile per .cmd file, with the values options.ini holds now.</summary>
+    /// <summary>First run: one profile per .cmd file (series-x.cmd, series-s.cmd), each a stock launch.</summary>
     void Seed()
     {
-        var ini = IniDoc.Load(paths.OptionsIni);
-        var fps = ini.Get("frame_rate") ?? "60";
-        var budget = ini.Get("stream_budget") ?? "default";
         foreach (var (name, console) in new[] { ("Series X", "series-x"), ("Series S", "series-s") })
         {
-            var p = Profile.CreateDefault(name, console);
-            if (fps is "30" or "40" or "60") p.FrameRate = fps;
-            if (Regex.IsMatch(budget, @"^[1-9][0-9]{0,6}$")) p.StreamBudget = budget;
+            var p = NewDefault(name, console);
             Profiles.Add(p);
             Save(p);
         }

@@ -24,14 +24,22 @@ public partial class App : Application
 
         // larp next to the launcher (its folder, a Larp folder beside it, one level up), else where setup installed it.
         var exeDir = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+        bool installed = false;   // found through the install pointer, not --root or a folder beside the exe
         if (root == null)
         {
             foreach (var c in new[] { exeDir, Path.Combine(exeDir, "Larp"), Path.GetDirectoryName(exeDir) ?? exeDir })
                 if (PackagePaths.IsPackage(c)) { root = c; break; }
-            if (installParent == AppInstall.DefaultParent) root ??= AppInstall.KnownPackage();
+            if (root == null && installParent == AppInstall.DefaultParent)
+            {
+                root = AppInstall.KnownPackage();
+                installed = root != null;
+            }
         }
 
         var paths = root != null && PackagePaths.IsPackage(root) ? new PackagePaths(root) : null;
+        LauncherUpdate.CleanUp();
+        // A newer launcher run from Downloads takes the place of the one in the package; profiles stay where they are.
+        if (installed && paths != null && SetupState.Load(paths).Completed) LauncherUpdate.AdoptInto(paths);
         Window first = paths != null && !forceSetup && SetupState.Load(paths).Completed
             ? new MainWindow(paths)
             : new SetupWizard(paths, installParent);

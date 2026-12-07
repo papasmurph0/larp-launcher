@@ -7,18 +7,79 @@ A Windows launcher for [larp](https://github.com/gamingwithhomie/larp) with a gu
 It is a front-end, not a fork: it runs the package's own `bin\larp.exe` with the same arguments and `LARP_*`
 environment that `bin\launch.ps1` uses, and edits the same files larp reads. It contains no game files.
 
+## Stock by default
+
+A fresh install launches exactly as larp's own `series-x.cmd` / `series-s.cmd` do. New profiles are built from
+the installed package's `bin\launch.ps1` (the switches it sets, the `options.ini` it reads), not from values
+copied into the launcher. Nothing beyond that is switched on until you switch it on.
+
+The one exception is your graphics card. Setup applies what larp's docs recommend for its VRAM, read from
+`docs/setup-and-quickstart.md` of the installed release: Series X or Series S, the stream budget, and the NVIDIA
+shader heap. If the docs can't be read, the values from larp v1.2.0's docs are used.
+
+**Settings › Problems** lists every place the active profile differs from a stock launch.
+
+## New larp settings show up on their own
+
+- **Graphics** is built from `data\7952987A\settings.ini` each time it opens. A setting larp adds to that file
+  appears with its own description and values.
+- **Settings › All larp switches** lists every `LARP_*` switch in `docs/environment-variables.md` for the
+  installed release that the other pages don't cover. The launcher downloads that page once per release. Empty
+  means larp's default.
+- **Settings › larp package › Launcher match** compares the installed `bin\launch.ps1` with what the launcher
+  copies (its switches, arguments and `options.ini` keys). If a larp release changes any of these, the launcher
+  lists the change and warns before launching. The stock launch test still works.
+
+## Launcher problem or larp problem?
+
+larp's maintainers only want reports about larp itself. The launcher decides which side a failure is on:
+
+| What happened | Whose |
+|---|---|
+| larp never started, or wrote no log | launcher |
+| The Larp folder is missing files | launcher (Reinstall fixes it) |
+| The profile fails, and the **stock launch test** works | launcher: one of the listed differences |
+| The stock launch test fails too, and `larp.exe` is the released one | larp |
+| The profile matches stock exactly, `larp.exe` is the released one, and it fails | larp |
+| `larp.exe` differs from the one `BUILD.txt` names | neither yet: Reinstall, then test again |
+
+- **Test with stock launch** runs larp's own `bin\launch.ps1` (what the `.cmd` files run, without the
+  closing `pause`). None of the launcher's settings are used, and mods are switched back on as they are without
+  the launcher.
+- **Problem report** creates `logs\larp-launcher-report-<time>.zip` with the release asset name and
+  SHA-256, the `larp.exe` checksum, the exact launch command, the differences from stock, the last launcher run
+  and the last stock run, and larp's own `zip-logs` bundle. The Windows user name is removed. It then opens the
+  tracker the verdict points to: this repo's issues for the launcher, larp's for larp. If it isn't known yet
+  whose problem it is, it opens neither.
+
+## Updates
+
+- **larp.** Settings › larp package › Update downloads the newest FULL zip for your build and checks its
+  SHA-256. It replaces `bin\` whole and larp's scripts (`.cmd`, `README.txt`, `BUILD.txt`,
+  `controls.example.ini`). It keeps `game-dir.txt`, `options.ini`, `controls.ini`, `data\` (saves and
+  settings), `cache\`, `logs\`, `mods\`, `mfg\` and `launcher\`. The old `bin\` stays in
+  `launcher\backup\` until the next update, and goes back in place if the update fails. **Reinstall** does the
+  same for a modified or incomplete package.
+- **The launcher.** Settings › Launcher › Update replaces `LarpLauncher.exe` and restarts it. You can also run
+  a newer `LarpLauncher.exe` from anywhere: it finds your install and replaces the old copy in it, so the
+  shortcuts start the new one. Profiles and settings live in `Larp\launcher\` and don't move. Profile fields
+  from another launcher version are kept when the profile is saved, so going back a version loses nothing.
+
 ## What it does
 
 **Setup, one step at a time.** Each step has to pass its check before the next one shows; steps that don't
 apply to the PC are left out.
 
-1. **Get larp** – finds the newest `larp-v*-windows-{nvidia|amd}-FULL.zip` in the larp releases (GitHub, with
-   Codeberg as fallback), picks the build for the installed graphics card, verifies the published SHA-256, and
-   unpacks it to `%LOCALAPPDATA%\Programs\Larp`. An existing Larp folder can be used instead.
+1. **Get larp** – finds the newest Windows FULL zip in the larp releases (GitHub, with Codeberg as fallback):
+   `larp-v*-windows-FULL.zip` (NVIDIA; `-windows-nvidia-FULL.zip` before v1.2.0) or
+   `larp-v*-windows-amd-FULL.zip`. It picks the build for the installed graphics card, verifies the published
+   SHA-256, unpacks it to `%LOCALAPPDATA%\Programs\Larp`, and records which asset it came from. An existing
+   Larp folder can be used instead.
 2. **Game folder** – checks `game_scarlett_master.exe`, `appdata0.rpf` and
    `data\ttdb\graphics\ttdb_graphics.ttpf` (34,411,776 bytes), then writes `game-dir.txt`.
-3. **Graphics card** – reads the card and its VRAM and recommends Series X or Series S.
-4. **Shader heap** (NVIDIA only) – reads `larp nv-profile`; sets 1024 or 2048 MB with one click (UAC prompt).
+3. **Graphics card** – reads the card and its VRAM and applies larp's recommendation for it (see above).
+4. **Shader heap** (NVIDIA only) – reads `larp nv-profile`; sets the size larp's docs recommend for the VRAM
+   (1024 or 2048 MB) with one click (UAC prompt).
 5. **Saves** (only when Darner or VIctory saves exist) – copies `saves` and `storage`, backing up existing ones.
 
 On PCs with two graphics chips it sets the Windows "High performance" preference for `larp.exe` on its own.
@@ -37,10 +98,10 @@ After setup the launcher copies itself into the install folder and adds Start me
 - **Controls** – input options, DualSense options with a light bar colour picker, and click-to-bind keys
   saved to `controls.ini`.
 - **Mods** – per-profile on/off (off mods are renamed to `.disabled` at launch) and `mods\*.ini` editing.
-- **Settings** – setup status and "Run setup again"; folders, `zip-logs`, `nv-profile`, clearing the shader
-  cache; performance and troubleshooting switches; extra environment variables; the exact launch command.
-
-Only switches the larp source actually reads are offered.
+- **Settings** – setup status and "Run setup again"; the larp package (version, files, launcher match,
+  updates); the launcher's version and updates; problems (differences from stock, the stock launch test, the
+  problem report); folders, `zip-logs`, `nv-profile`, clearing the shader cache; performance and
+  troubleshooting switches; extra environment variables; the exact launch command; all larp switches.
 
 ## Tested on
 
@@ -51,13 +112,17 @@ chips, and Windows 10. Reports are welcome.
 
 ## Things to know
 
-- **Network access.** The launcher calls the GitHub and Codeberg release APIs of `gamingwithhomie/larp` and
-  downloads the release zip. Nothing else is contacted unless the option below is switched on.
+- **Network access.** The launcher calls the GitHub and Codeberg release APIs of `gamingwithhomie/larp`,
+  downloads the release zip, and fetches two pages of larp's docs for the installed tag
+  (`docs/environment-variables.md`, `docs/setup-and-quickstart.md`, from GitHub, falling back to Codeberg). It
+  checks this repo's latest release for launcher updates. The problem report opens a GitHub issue page in your
+  browser only when you click it; nothing is sent on its own. Nothing else is contacted unless the option below
+  is switched on.
 - **MFG Unlocker.** The "Unlock DLSS frame generation" switch (shown on RTX 20/30/40 cards) downloads the
   unofficial third-party [MFG Unlocker](https://github.com/dashdogy/MFG-Unlocker) from its GitHub release,
   verifies its SHA-256 and installs it as `Larp\mfg\winmm.dll`. It is off by default.
-- **Release naming.** Step 1 depends on the `larp-v<version>-windows-<vendor>-FULL.zip` asset names and on the
-  zip having a top-level `Larp\` folder.
+- **Release naming.** Setup and updates depend on the Windows FULL asset names above and on the zip having a
+  top-level `Larp\` folder.
 - **Registry.** The GPU preference is written under
   `HKCU\Software\Microsoft\DirectX\UserGpuPreferences`, the same value Windows Settings writes.
 
@@ -86,6 +151,10 @@ Command-line switches: `--root <Larp folder>`, `--setup` (run setup again), `--i
 | What | Where |
 |---|---|
 | Profiles, launcher settings, setup progress | `Larp\launcher\` |
+| Which release asset is installed | `Larp\launcher\install.json` |
+| larp's docs for the installed release | `Larp\launcher\larp-docs\<tag>\` |
+| Last launcher run and last stock run | `Larp\launcher\last-profile-run.json`, `last-stock-run.json` |
+| `bin\` before the last larp update | `Larp\launcher\backup\` |
 | Install location pointer | `%LOCALAPPDATA%\LARP Launcher\location.txt` |
 
 Everything else is larp's own files.
@@ -100,15 +169,19 @@ src/
   App.xaml(.cs)           theme (palette, control templates), startup
   MainWindow.xaml(.cs)    window shell, profiles, launch, run state
   Core/
-    Core.cs               package paths, comment-preserving INI editing, profiles
-    Catalog.cs            the LARP_* switches offered, graphics help lines, key names
+    Core.cs               package paths, BUILD.txt, comment-preserving INI editing, profiles
+    Catalog.cs            the LARP_* switches on the main pages, graphics help lines, key names
     Runner.cs             launch command and environment (mirrors launch.ps1)
+    Stock.cs              reads launch.ps1, differences from stock, larp's docs, GPU advice
+    Diagnostics.cs        install record, package integrity, launcher-or-larp verdict, problem report
   Setup/
     SetupWizard.cs        first-run setup steps
     Installer.cs          release lookup, download, checksum, unpack; nv-profile and save import
+    Updates.cs            in-place larp update, launcher self-update
     Setup.cs              GPU and registry probes, setup overview page
   Ui/
     Pages.cs              Profiles, Game, Graphics, Display, Controls, Mods, Settings
+    Support.cs            Settings: larp package, launcher, problems, updates, all larp switches
     ColorPicker.cs        light bar colour chart
     UiKit.cs  Fx.cs       row builders, neon lettering, pointer light, motion
   Assets/

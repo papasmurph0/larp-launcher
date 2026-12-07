@@ -52,6 +52,7 @@ public partial class MainWindow : Window
         Fx.Glow(LaunchBtn, LaunchBloom, 0.5, 0.95);
 
         SettingsPage.Children.Add(SetupPage);
+        SettingsPage.Children.Add(SupportPage);
         SettingsPage.Children.Add(ToolsPage);
         SettingsPage.Children.Add(AdvancedPage);
 
@@ -114,6 +115,8 @@ public partial class MainWindow : Window
         UpdateRunState();
         Loaded += (_, _) =>
         {
+            _ = RefreshDocs();
+            _ = CheckUpdates(false);
             MoveNavTube(false);
             Ignite(BrandHost, null, TimeSpan.FromMilliseconds(150));
             Ignite(PageSignHost, null, TimeSpan.FromMilliseconds(330));
@@ -308,6 +311,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { SetStatus("Could not save the profile", ex.Message, Tube.Fail); }
         RefreshPreview();
         UpdateRunState();
+        BuildSupportPage();
     }
 
     void TrySaveSettings()
@@ -331,6 +335,8 @@ public partial class MainWindow : Window
     {
         var errors = new List<string>();
         if (!File.Exists(paths.LarpExe)) errors.Add($"larp.exe is missing from {paths.Bin}.");
+        else if (PackageIntegrity is { State: PackageState.Broken } broken)
+            errors.Add($"The Larp folder is incomplete ({broken.Summary}). Update larp in Settings to restore it.");
         if (!PackagePaths.IsGameDir(gameDir)) errors.Add("Pick the game folder in Settings.");
         if (profile.FrameRate is not ("30" or "40" or "60")) errors.Add("Frame rate must be 30, 40 or 60.");
         if (!BudgetOk(profile.StreamBudget)) errors.Add("Stream budget must be empty or a number of MB.");
@@ -362,6 +368,9 @@ public partial class MainWindow : Window
         var others = GameRunner.LarpProcesses(paths);
         if (others.Count > 0) warnings.Add("larp is already running. A second copy shares the same saves and cache.");
         others.ForEach(p => p.Dispose());
+        if (Drift.Count > 0)
+            warnings.Add("This larp version changed something the launcher copies from bin\\launch.ps1, so this launch may not match a stock one:\n- "
+                         + string.Join("\n- ", Drift) + "\n\nA launcher update usually follows; the stock launch test in Settings always works.");
         if (profile.GetEnv(EnvCatalog.MfgUnlocker.Key) == "1" && FindMfgDll() == null)
         {
             try { Task.Run(() => Installer.InstallMfgUnlocker(paths, CancellationToken.None)).GetAwaiter().GetResult(); }
@@ -381,17 +390,21 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(paths.Cache);
             Directory.CreateDirectory(paths.Data);
             Directory.CreateDirectory(paths.Logs);
+            BeginRun("profile", profile, StockCompare.Diff(paths, store.Stock, profile).Count);
             runner.Start(LaunchPlan.StartInfo(paths, profile, Path.Combine(gameDir, PackagePaths.TitleExeName)));
         }
         catch (Exception ex)
         {
+            StartFailed(ex);
             MessageBox.Show(this, ex.Message, "larp did not start", MessageBoxButton.OK, MessageBoxImage.Error);
+            BuildSupportPage();
             return;
         }
 
         runningProfile = profile.Name;
         UpdateRunState();
         BuildModsPage();
+        BuildSupportPage();
         if (store.Settings.AfterLaunch == "minimize") WindowState = WindowState.Minimized;
     }
 
@@ -440,15 +453,24 @@ public partial class MainWindow : Window
         var playedText = runner.StartedAt == default ? "" :
             played.TotalHours >= 1 ? $"Played {(int)played.TotalHours} h {played.Minutes} min" :
             $"Played {Math.Max(1, (int)played.TotalMinutes)} min";
+        var kind = runKind;
+        var verdict = EndRun(code);
         if (code is null or 0)
-            SetStatus("Game closed", playedText, Tube.Dark, showLog: true);
+            SetStatus(kind == "stock" ? "Stock launch closed" : "Game closed", playedText, Tube.Dark, showLog: true);
         else
         {
             var codeText = code is < 0 or > 0xFFFF ? $"0x{unchecked((uint)code.Value):X8}" : code.Value.ToString();
-            SetStatus($"larp exited with code {codeText}", (playedText.Length > 0 ? playedText + " · " : "") + "details in the log",
-                Tube.Fail, showLog: true);
+            var whose = verdict.Owner switch
+            {
+                Side.Larp => "larp's problem: Settings › Problem report",
+                Side.Launcher => "the launcher's problem: Settings › Problem report",
+                _ => "test with the stock launch in Settings to see whose it is",
+            };
+            SetStatus($"{(kind == "stock" ? "Stock launch" : "larp")} exited with code {codeText}",
+                (playedText.Length > 0 ? playedText + " · " : "") + whose, Tube.Fail, showLog: true);
         }
         BuildSetupPage();
+        BuildSupportPage();
         if (currentPage == "Graphics") BuildGraphicsPage();
     }
 

@@ -8,7 +8,10 @@ using System.Text.RegularExpressions;
 
 namespace LarpLauncher;
 
-public sealed record ReleaseAsset(string Tag, string Name, long Size, string Url, string? Sha256, string? MirrorUrl);
+public sealed record ReleaseAsset(string Tag, string Name, long Size, string Url, string? Sha256, string? MirrorUrl)
+{
+    public string Flavor => Name.Contains("-amd", StringComparison.OrdinalIgnoreCase) ? "amd" : "nvidia";
+}
 
 /// <summary>Finds, downloads, verifies and unpacks the full larp package from the project's releases.</summary>
 public static class Installer
@@ -26,8 +29,13 @@ public static class Installer
         return c;
     }
 
-    /// <summary>"nvidia" or "amd": the release builds larp publishes for Windows.</summary>
-    public static Regex AssetPattern(string vendor) => new($@"^larp-v[\d.]+-windows-{vendor}-FULL\.zip$", RegexOptions.IgnoreCase);
+    /// <summary>
+    /// The Windows FULL zip for "nvidia" or "amd". NVIDIA's was larp-v1.1.12-windows-nvidia-FULL.zip and is
+    /// larp-v1.2.0-windows-FULL.zip from v1.2.0 on; AMD's is -windows-amd-FULL.zip.
+    /// </summary>
+    public static Regex AssetPattern(string vendor) => vendor == "amd"
+        ? new(@"^larp-v\d+(?:\.\d+)+(?:-[a-z0-9.]+)?-windows-amd-FULL\.zip$", RegexOptions.IgnoreCase)
+        : new(@"^larp-v\d+(?:\.\d+)+(?:-[a-z0-9.]+)?-windows(?:-nvidia)?-FULL\.zip$", RegexOptions.IgnoreCase);
 
     public static async Task<ReleaseAsset> FindLatest(string vendor, CancellationToken ct)
     {

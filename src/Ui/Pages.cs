@@ -25,6 +25,7 @@ public partial class MainWindow
             BuildControlsPage();
             BuildModsPage();
             BuildAdvancedPage();
+            BuildSupportPage();
         }
         finally { loading = false; }
         RefreshPreview();
@@ -540,6 +541,8 @@ public partial class MainWindow
 
         var compat = Section(page, "Mod compatibility");
         EnvRow(compat, EnvCatalog.HostName);
+
+        BuildMoreSwitches(page);
     }
 
     void RefreshPreview()
