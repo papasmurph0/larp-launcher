@@ -128,13 +128,19 @@ public static class StockCompare
 /// <summary>
 /// Pages of larp's own docs for the installed release, fetched once and kept in launcher\larp-docs\&lt;tag&gt;\.
 /// The launcher takes its GPU advice and the list of switches from them instead of copying them.
+/// GitHub at the installed tag first (by repository number, then by name). When GitHub can't be reached, larp's
+/// Radicle mirror gives the newest main branch instead: kept as *.main and replaced by the tag's page once GitHub answers.
 /// </summary>
 public static class LarpDocs
 {
-    const string GitHubRaw = "https://raw.githubusercontent.com/gamingwithhomie/larp/{0}/docs/{1}";
-    const string CodebergRaw = "https://codeberg.org/gamingwithhomie/larp/raw/tag/{0}/docs/{1}";
-    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
-    static LarpDocs() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("LarpLauncher");
+    static readonly HttpClient Http = CreateClient();
+
+    static HttpClient CreateClient()
+    {
+        var c = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        c.DefaultRequestHeaders.UserAgent.ParseAdd("LarpLauncher");
+        return c;
+    }
 
     public const string EnvFile = "environment-variables.md";
     public const string SetupFile = "setup-and-quickstart.md";
@@ -150,13 +156,22 @@ public static class LarpDocs
         return v.Length > 0 ? "v" + v : null;
     }
 
-    /// <summary>The cached page, or null.</summary>
-    public static string? Cached(PackagePaths paths, string file)
+    /// <summary>The cached page for the installed tag, else the main-branch copy from the mirror, else null.</summary>
+    public static string? Cached(PackagePaths paths, string file) => CachedWithSource(paths, file).Text;
+
+    /// <summary>The cached page and where it came from: the tag ("v1.2.0") or "main".</summary>
+    public static (string? Text, string Source) CachedWithSource(PackagePaths paths, string file)
     {
         var tag = Tag(paths);
-        if (tag == null) return null;
+        if (tag == null) return (null, "");
         var f = Path.Combine(Dir(paths, tag), file);
-        try { return File.Exists(f) ? File.ReadAllText(f) : null; } catch { return null; }
+        try
+        {
+            if (File.Exists(f)) return (File.ReadAllText(f), tag);
+            if (File.Exists(f + ".main")) return (File.ReadAllText(f + ".main"), "main");
+        }
+        catch { }
+        return (null, "");
     }
 
     /// <summary>Fetches the pages for the installed tag that are not cached yet. True when anything new arrived.</summary>
@@ -169,21 +184,58 @@ public static class LarpDocs
         {
             var f = Path.Combine(Dir(paths, tag), file);
             if (File.Exists(f)) continue;
-            foreach (var url in new[] { string.Format(GitHubRaw, tag, file), string.Format(CodebergRaw, tag, file) })
+            var text = await FromGitHub(tag, "docs/" + file);
+            if (text != null)
             {
-                try
-                {
-                    var text = await Http.GetStringAsync(url);
-                    if (text.Length < 200) continue;
-                    Directory.CreateDirectory(Path.GetDirectoryName(f)!);
-                    await File.WriteAllTextAsync(f, text);
-                    got = true;
-                    break;
-                }
-                catch { /* next mirror */ }
+                await Save(f, text);
+                try { File.Delete(f + ".main"); } catch { }
+                got = true;
+                continue;
             }
+            if (File.Exists(f + ".main")) continue;
+            text = await FromRadicle("docs/" + file);
+            if (text != null) { await Save(f + ".main", text); got = true; }
         }
         return got;
+    }
+
+    static async Task Save(string file, string text)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        await File.WriteAllTextAsync(file, text);
+    }
+
+    static async Task<string?> FromGitHub(string tag, string path)
+    {
+        foreach (var url in LarpRepo.FileAt(tag, path))
+        {
+            try
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                req.Headers.Accept.ParseAdd("application/vnd.github.raw");
+                using var resp = await Http.SendAsync(req);
+                if (!resp.IsSuccessStatusCode) continue;
+                var text = await resp.Content.ReadAsStringAsync();
+                if (text.Length >= 200) return text;
+            }
+            catch { /* next address */ }
+        }
+        return null;
+    }
+
+    /// <summary>The file at the head of main on larp's Radicle mirror (it has no tags).</summary>
+    static async Task<string?> FromRadicle(string path)
+    {
+        try
+        {
+            var api = $"{LarpRepo.RadicleNode}/api/v1/repos/{LarpRepo.RadicleId}";
+            using var repo = System.Text.Json.JsonDocument.Parse(await Http.GetStringAsync(api));
+            var head = repo.RootElement.GetProperty("payloads").GetProperty("xyz.radicle.project").GetProperty("meta").GetProperty("head").GetString();
+            using var blob = System.Text.Json.JsonDocument.Parse(await Http.GetStringAsync($"{api}/blob/{head}/{path}"));
+            var text = blob.RootElement.GetProperty("content").GetString();
+            return text is { Length: >= 200 } ? text : null;
+        }
+        catch { return null; }
     }
 }
 
@@ -263,7 +315,7 @@ public sealed class GpuAdvice
 
     public static GpuAdvice For(PackagePaths? paths)
     {
-        var md = paths == null ? null : LarpDocs.Cached(paths, LarpDocs.SetupFile);
+        var (md, from) = paths == null ? (null, "") : LarpDocs.CachedWithSource(paths, LarpDocs.SetupFile);
         if (md != null)
         {
             try
@@ -271,7 +323,7 @@ public sealed class GpuAdvice
                 var parsed = Parse(md);
                 if (parsed.Tiers.Count >= 2)
                 {
-                    parsed.Source = $"larp {LarpDocs.Tag(paths!)} docs";
+                    parsed.Source = from == "main" ? "larp docs (main branch, mirror)" : $"larp {from} docs";
                     return parsed;
                 }
             }

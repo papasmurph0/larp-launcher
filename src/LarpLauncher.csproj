@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>LarpLauncher</AssemblyName>
     <RootNamespace>LarpLauncher</RootNamespace>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <Product>LARP Launcher</Product>
     <ApplicationIcon>Assets/launcher.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

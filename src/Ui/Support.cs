@@ -342,7 +342,7 @@ public partial class MainWindow
     /// </summary>
     void BuildMoreSwitches(Panel page)
     {
-        var md = LarpDocs.Cached(paths, LarpDocs.EnvFile);
+        var (md, from) = LarpDocs.CachedWithSource(paths, LarpDocs.EnvFile);
         var known = new HashSet<string>(EnvCatalog.All.Select(o => o.Key), StringComparer.OrdinalIgnoreCase);
         known.UnionWith(StockLaunch.Managed);
         known.UnionWith(NotOffered);
@@ -358,7 +358,7 @@ public partial class MainWindow
         };
         var note = md == null
             ? "larp's docs for this release haven't been downloaded yet."
-            : $"{docs.Count} more from larp {LarpDocs.Tag(paths)}'s docs" + (set > 0 ? $", {set} set in this profile" : "") + ". Empty = larp's default.";
+            : $"{docs.Count} more from larp's docs ({(from == "main" ? "main branch, from the mirror: GitHub was unreachable" : from)})" + (set > 0 ? $", {set} set in this profile" : "") + ". Empty = larp's default.";
         var sec = Section(page, "All larp switches", note, md == null ? null : toggle);
         if (md == null) return;
 

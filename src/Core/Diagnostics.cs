@@ -201,7 +201,7 @@ public static class Boundary
 public static class ProblemReport
 {
     public const string LauncherIssues = "https://github.com/papasmurph0/larp-launcher/issues/new";
-    public const string LarpIssues = "https://github.com/gamingwithhomie/larp/issues/new/choose";
+    public const string LarpIssues = LarpRepo.Issues;
 
     public static string LauncherVersion =>
         typeof(ProblemReport).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "?";

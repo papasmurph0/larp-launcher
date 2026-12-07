@@ -1,6 +1,6 @@
 # LARP Launcher
 
-A Windows launcher for [larp](https://github.com/gamingwithhomie/larp) with a guided first-run setup.
+A Windows launcher for [larp](https://github.com/larpcity/larp) with a guided first-run setup.
 
 ![Launcher](docs/launcher.png)
 
@@ -70,7 +70,7 @@ larp's maintainers only want reports about larp itself. The launcher decides whi
 **Setup, one step at a time.** Each step has to pass its check before the next one shows; steps that don't
 apply to the PC are left out.
 
-1. **Get larp** – finds the newest Windows FULL zip in the larp releases (GitHub, with Codeberg as fallback):
+1. **Get larp** – finds the newest Windows FULL zip in the larp releases on GitHub:
    `larp-v*-windows-FULL.zip` (NVIDIA; `-windows-nvidia-FULL.zip` before v1.2.0) or
    `larp-v*-windows-amd-FULL.zip`. It picks the build for the installed graphics card, verifies the published
    SHA-256, unpacks it to `%LOCALAPPDATA%\Programs\Larp`, and records which asset it came from. An existing
@@ -112,9 +112,11 @@ chips, and Windows 10. Reports are welcome.
 
 ## Things to know
 
-- **Network access.** The launcher calls the GitHub and Codeberg release APIs of `gamingwithhomie/larp`,
-  downloads the release zip, and fetches two pages of larp's docs for the installed tag
-  (`docs/environment-variables.md`, `docs/setup-and-quickstart.md`, from GitHub, falling back to Codeberg). It
+- **Network access.** The launcher calls GitHub's release API for larp and downloads the release zip. It
+  fetches two pages of larp's docs for the installed tag (`docs/environment-variables.md`,
+  `docs/setup-and-quickstart.md`). If GitHub can't be reached, it takes those two pages from the `main` branch of
+  larp's [Radicle mirror](https://app.radicle.xyz/nodes/iris.radicle.xyz/rad:z2nvNqdyYH5xcH1zYiBKDdUS7C2cn),
+  marks them as such, and swaps in the tag's pages once GitHub answers. The release zips are only on GitHub. It
   checks this repo's latest release for launcher updates. The problem report opens a GitHub issue page in your
   browser only when you click it; nothing is sent on its own. Nothing else is contacted unless the option below
   is switched on.
@@ -123,6 +125,9 @@ chips, and Windows 10. Reports are welcome.
   verifies its SHA-256 and installs it as `Larp\mfg\winmm.dll`. It is off by default.
 - **Release naming.** Setup and updates depend on the Windows FULL asset names above and on the zip having a
   top-level `Larp\` folder.
+- **Finding larp.** larp moved from `gamingwithhomie/larp` to `larpcity/larp` on 2026-12-06. The launcher
+  looks larp up by GitHub's repository number, which stays the same through renames and moves, and by its
+  current name second.
 - **Registry.** The GPU preference is written under
   `HKCU\Software\Microsoft\DirectX\UserGpuPreferences`, the same value Windows Settings writes.
 
@@ -172,6 +177,7 @@ src/
     Core.cs               package paths, BUILD.txt, comment-preserving INI editing, profiles
     Catalog.cs            the LARP_* switches on the main pages, graphics help lines, key names
     Runner.cs             launch command and environment (mirrors launch.ps1)
+    LarpRepo.cs           where larp lives: GitHub repository number and name, Radicle mirror
     Stock.cs              reads launch.ps1, differences from stock, larp's docs, GPU advice
     Diagnostics.cs        install record, package integrity, launcher-or-larp verdict, problem report
   Setup/

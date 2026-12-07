@@ -16,10 +16,6 @@ public sealed record ReleaseAsset(string Tag, string Name, long Size, string Url
 /// <summary>Finds, downloads, verifies and unpacks the full larp package from the project's releases.</summary>
 public static class Installer
 {
-    const string GitHubApi = "https://api.github.com/repos/gamingwithhomie/larp/releases?per_page=30";
-    const string CodebergApi = "https://codeberg.org/api/v1/repos/gamingwithhomie/larp/releases?limit=30";
-    const string CodebergDownload = "https://codeberg.org/gamingwithhomie/larp/releases/download/{0}/{1}";
-
     static readonly HttpClient Http = CreateClient();
 
     static HttpClient CreateClient()
@@ -37,48 +33,34 @@ public static class Installer
         ? new(@"^larp-v\d+(?:\.\d+)+(?:-[a-z0-9.]+)?-windows-amd-FULL\.zip$", RegexOptions.IgnoreCase)
         : new(@"^larp-v\d+(?:\.\d+)+(?:-[a-z0-9.]+)?-windows(?:-nvidia)?-FULL\.zip$", RegexOptions.IgnoreCase);
 
+    /// <summary>The newest stable release with the FULL zip for this build. GitHub only: no mirror carries the zips.</summary>
     public static async Task<ReleaseAsset> FindLatest(string vendor, CancellationToken ct)
     {
         var pattern = AssetPattern(vendor);
         Exception? last = null;
-        try
+        foreach (var api in LarpRepo.ReleaseApis)
         {
-            using var doc = JsonDocument.Parse(await GetString(GitHubApi, ct));
-            var hit = doc.RootElement.EnumerateArray()
-                .Where(r => !r.GetProperty("draft").GetBoolean() && !r.GetProperty("prerelease").GetBoolean())
-                .OrderByDescending(r => r.GetProperty("published_at").GetDateTime())
-                .SelectMany(r => r.GetProperty("assets").EnumerateArray().Select(a => (r, a)))
-                .FirstOrDefault(x => pattern.IsMatch(x.a.GetProperty("name").GetString() ?? ""));
-            if (hit.a.ValueKind == JsonValueKind.Object)
+            try
             {
-                var tag = hit.r.GetProperty("tag_name").GetString()!;
-                var name = hit.a.GetProperty("name").GetString()!;
+                using var doc = JsonDocument.Parse(await GetString(api, ct));
+                var hit = doc.RootElement.EnumerateArray()
+                    .Where(r => !r.GetProperty("draft").GetBoolean() && !r.GetProperty("prerelease").GetBoolean())
+                    .OrderByDescending(r => r.GetProperty("published_at").GetDateTime())
+                    .SelectMany(r => r.GetProperty("assets").EnumerateArray().Select(a => (r, a)))
+                    .FirstOrDefault(x => pattern.IsMatch(x.a.GetProperty("name").GetString() ?? ""));
+                if (hit.a.ValueKind != JsonValueKind.Object)
+                    throw new InvalidOperationException($"No Windows {vendor.ToUpperInvariant()} build was found in the larp releases.");
                 string? sha = null;
                 if (hit.a.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String && d.GetString()!.StartsWith("sha256:"))
                     sha = d.GetString()!["sha256:".Length..];
-                return new ReleaseAsset(tag, name, hit.a.GetProperty("size").GetInt64(),
-                    hit.a.GetProperty("browser_download_url").GetString()!, sha, string.Format(CodebergDownload, tag, name));
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException) { last = ex; }
-
-        try
-        {
-            using var doc = JsonDocument.Parse(await GetString(CodebergApi, ct));
-            var hit = doc.RootElement.EnumerateArray()
-                .Where(r => !r.GetProperty("draft").GetBoolean() && !r.GetProperty("prerelease").GetBoolean())
-                .OrderByDescending(r => r.GetProperty("published_at").GetDateTime())
-                .SelectMany(r => r.GetProperty("assets").EnumerateArray().Select(a => (r, a)))
-                .FirstOrDefault(x => pattern.IsMatch(x.a.GetProperty("name").GetString() ?? ""));
-            if (hit.a.ValueKind == JsonValueKind.Object)
                 return new ReleaseAsset(hit.r.GetProperty("tag_name").GetString()!, hit.a.GetProperty("name").GetString()!,
-                    hit.a.GetProperty("size").GetInt64(), hit.a.GetProperty("browser_download_url").GetString()!, null, null);
+                    hit.a.GetProperty("size").GetInt64(), hit.a.GetProperty("browser_download_url").GetString()!, sha, null);
+            }
+            catch (InvalidOperationException) { throw; }
+            catch (Exception ex) when (ex is not OperationCanceledException) { last = ex; }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { last = ex; }
-
-        throw new InvalidOperationException(last == null
-            ? $"No Windows {vendor.ToUpperInvariant()} build was found in the larp releases."
-            : "Couldn't reach GitHub or Codeberg. Check your internet connection.");
+        throw new InvalidOperationException("Couldn't reach larp's releases on GitHub. Check your internet connection." +
+                                            (last != null ? " (" + last.Message + ")" : ""));
     }
 
     static async Task<string> GetString(string url, CancellationToken ct)
